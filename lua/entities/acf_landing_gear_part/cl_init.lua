@@ -5,7 +5,7 @@ function ENT:Draw()
 	local Gear = self:GetNW2Entity("ACF_Gear")
 	local D = self:GetNW2Float("ACF_GearDiameter", 16)
 	local W = self:GetNW2Float("ACF_GearWidth", 5)
-	local Steer = IsValid(Gear) and Gear:GetNW2Float("ACF_GearSteer", 0) or 0
+	local Steer = IsValid(Gear) and Gear:GetNW2Float("ACF_GearSteer", 0) + Gear:GetNW2Float("ACF_GearToe", 0) or 0
 
 	-- Roll it along with how far it went the way it points
 	local Now = CurTime()

@@ -34,6 +34,8 @@ local TaxiSpeed  = 15   -- m/s, the taxi drive gives out past this
 local TaxiPush   = 0.15 -- of the weight on the wheel
 local GearDrag   = 1.0  -- Cd of the wheel and leg, on their frontal area
 local SteerRate  = 90   -- deg/s
+local ToeBite    = 0.03 -- of its grip, what a tyre uses up for every degree of toe
+local CenterLine = 2    -- inches, a wheel closer to the middle than this has no outside to point to
 local AnchorPull = 4    -- 1/s, how fast a foot or a braked wheel gets pulled back to where it stopped
 local Settle     = 0.5  -- share of a slide the tyre takes out each tick, split between the wheels on the ground
 
@@ -194,6 +196,18 @@ function ENT:RemoveWheel()
 	self.Load, self.Compression = 0, 0
 end
 
+-- Which way the toe turns this wheel, degrees to the right like the steering. Positive toe points the front of it away from the middle of
+-- the aircraft, so it depends on the side it's on
+local function UpdateToe(self, Root)
+	local Side = IsValid(Root) and not self.Specs.IsLeg and Root:WorldToLocal(self:GetPos()).y or 0
+	local Toe  = abs(Side) > CenterLine and (self:ACF_GetUserVar("Toe") or 0) * (Side < 0 and 1 or -1) or 0
+
+	if Toe == self.ToeAngle then return end
+
+	self.ToeAngle = Toe
+	self:SetNW2Float("ACF_GearToe", Toe)
+end
+
 -- Shot off, or removed by something else: the gear has to be made whole again
 -- Removal only lands at the end of the frame, so an old wheel can report in after the new one is made. That one doesn't count
 function ENT:OnPartRemoved(Part)
@@ -206,6 +220,8 @@ end
 
 function ENT:Think()
 	local Extend = self:GetExtend()
+
+	if self.Specs then UpdateToe(self, FindRoot(self)) end
 
 	if self.Specs and self.Specs.IsLeg then
 		self.Planted = self.Down and Extend >= 1 and not self.Collapsed and not ACF.IsDestroyed(self)
@@ -434,6 +450,18 @@ local function Grip(self, SelfTbl, State, Force, Static, Up, Contact, Foot, K, D
 
 	local FS = -(VS > 0 and 1 or -1) * min(StopS, Grip)
 	local Hold  = Ground.Roll * Force + Grip * Brake
+
+	-- A toed tyre scrubs: it pulls to the side it points to and drags for it. The pair on both sides cancel out while they carry the same.
+	-- Its slide is still judged along the gear, or both would spend all their grip on each other and the aircraft would slip around
+	local Toe = SelfTbl.ToeAngle or 0
+
+	if Toe ~= 0 then
+		local Bite = Grip * ToeBite * Toe * Clamp(VF, -1, 1)
+
+		FS   = FS - Bite
+		Hold = Hold + abs(Bite * math.sin(math.rad(Toe)))
+	end
+
 	local FF = -(VF > 0 and 1 or -1) * min(StopF, Hold)
 
 	if StopF > Hold then SelfTbl.Anchor = nil end -- more than the brake holds, it rolls on and tries again from there

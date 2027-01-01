@@ -128,7 +128,11 @@ function ENT:DrawStandIns()
 
 	local Pos, Ang = Pose:GetTranslation(), Pose:GetAngles()
 
-	ACF.DrawGearLeg(self, Pos, Ang, 0, Size.x * 0.7, Length - Size.z * 0.936)
+	local Toe = self:GetNW2Float("ACF_GearToe", 0)
+
+	ACF.DrawGearLeg(self, Pos, Ang, Toe, Size.x * 0.7, Length - Size.z * 0.936)
+
+	Ang:RotateAroundAxis(Ang:Up(), -Toe)
 
 	Groups[1] = self:GetNW2Int("ACF_GearTyres", 0)
 	ACF.DrawAircraftModel("gear_wheel", Pos, Ang, Radius / 8, Width, Radius / 8, self:GetColor(), 0, Groups)
