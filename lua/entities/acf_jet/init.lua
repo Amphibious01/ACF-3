@@ -13,8 +13,6 @@ local Relight     = 3    -- seconds before a flamed out engine can light again
 local FaceSpeed   = 150  -- m/s the air goes into the engine face, sizes how big an intake it needs
 local StallAngle  = math.rad(30) -- intake air at more than this off its face starts to lose recovery
 local FlameAngle  = math.rad(60) -- and the engine flames out past this
-local AfterBurn   = 1.55 -- thrust with the afterburner lit
-local AfterFuel   = 2.8  -- fuel per thrust with it lit
 
 local min, max, Clamp = math.min, math.max, math.Clamp
 
@@ -30,9 +28,19 @@ function ENT:ACF_PreSpawn()
 	self:SetScaledModel(ACF.AircraftModels.jet_axial)
 end
 
+-- Jets from before the afterburner could be set fly like they always did
+function ENT.ACF_OnVerifyClientData(ClientData)
+	if ClientData.BurnerBoost ~= nil then return end
+
+	ClientData.BurnerBoost = ACF.JetOldBoost
+
+	-- It did nothing on these back then
+	if (tonumber(ClientData.Bypass) or 0) > 1 then ClientData.Afterburner = false end
+end
+
 function ENT:ACF_PostUpdateEntityData()
 	local Specs = ACF.JetSpecs(self:ACF_GetUserVar("Type"), self:ACF_GetUserVar("Bypass"), self:ACF_GetUserVar("Thrust"),
-		self:ACF_GetUserVar("Era"), self:ACF_GetUserVar("Afterburner"), self:ACF_GetUserVar("Compressor"))
+		self:ACF_GetUserVar("Era"), self:ACF_GetUserVar("Afterburner"), self:ACF_GetUserVar("Compressor"), self:ACF_GetUserVar("BurnerBoost"))
 
 	local D, L = Specs.Diameter / InchToMeter, Specs.Length / InchToMeter
 
@@ -211,11 +219,13 @@ function ENT:ACF_FlightTick(State)
 		local Lapse = ACF.JetLapse(Specs, Speed / SoundSpeed)
 		local Share = Specs.Turbine and Spool * Spool or Spool
 		local Fuel  = Tank and SelfTbl.Fuels[Tank.FuelType] or 1
+		local High  = ACF.JetAltitude(Specs.Turbine, (State.AirDensity or Flight.AirDensity) / Flight.AirDensity)
+		local Dry   = Specs.Static * Share * Lapse * Air2 * HealthScale(SelfTbl) * Fuel * High
 
-		Thrust = Specs.Static * Share * Lapse * Air2 * HealthScale(SelfTbl) * Fuel * (Burner and AfterBurn or 1) * (State.AirDensity or Flight.AirDensity) / Flight.AirDensity
+		Thrust = Dry * (Burner and Specs.Boost or 1)
 
 		-- Kerosene by mass, kg per N per hour
-		local Burn = Thrust * Specs.Fuel * (Burner and AfterFuel or 1) * (1 + 0.3 * Speed / SoundSpeed) / 3600
+		local Burn = Dry * Specs.Fuel * (Burner and Specs.BurnerFuel or 1) * (1 + 0.3 * Speed / SoundSpeed) / 3600
 
 		if Tank then
 			local Liters = Burn * Dt / (Tank.FuelDensity or 0.8)
@@ -294,6 +304,8 @@ function ENT:ACF_UpdateOverlayState(State)
 
 	State:AddKeyValue("Type", ("%s, bypass %.1f%s"):format(Specs.Type, Specs.Bypass, Specs.Afterburner and ", afterburner" or ""))
 	State:AddNumber("Static Thrust", math.Round(Specs.Static / 1000, 1), " kN")
+	if Specs.Afterburner then State:AddNumber("With Afterburner", math.Round(Specs.Static * Specs.Boost / 1000, 1), (" kN (%.2fx)"):format(Specs.Boost)) end
+
 	State:AddNumber("Thrust", math.Round((self.Thrust or 0) / 1000, 2), " kN")
 	State:AddNumber("Spool", math.Round((self.Spool or 0) * 100), "%")
 	State:AddNumber("Fuel Use", math.Round(self.FuelUse or 0, 1), " L/min")

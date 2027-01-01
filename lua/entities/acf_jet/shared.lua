@@ -23,16 +23,23 @@ local Eras = {
 ACF.JetTypes = Types
 ACF.JetEras  = Eras
 
+-- The most bypass an engine can have and still fit an afterburner. The B-1's F101 has 2, and nobody ever built one with much more
+ACF.JetBurnerBypass = 2.5
+
+-- What every afterburner did before they could be set, old dupes keep it
+ACF.JetOldBoost = 1.55
+
 --- Everything about a jet from its five settings, the same numbers in the menu and in flight
 --- Thrust in kN at sea level standing still (at Mach 1 for a ramjet). Returns a table in SI units
-function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor)
+--- Boost is the thrust with the afterburner lit against without, 0 or nil for what an engine with that bypass ratio has
+function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor, Boost)
 	local T = Types[Type] or Types.Turbojet
 	local E = Eras[Era] or Eras.ColdWar
 	local B = T.Turbine and math.Clamp(Bypass or T.Bypass, 0, 10) or 0
 
 	if Type == "Turbojet" then B = 0 end
 
-	local Burner = Afterburner and T.Turbine and B <= 1.0 or false
+	local Burner = Afterburner and T.Turbine and B <= ACF.JetBurnerBypass or false
 	local Static = Thrust * 1000
 	local Weight, Fuel, Spool, Girth, Flow = E.Weight * (1 + 0.04 * B), E.Fuel / (1 + 0.22 * B), E.Spool + 0.4 * B, E.Girth, E.Flow / (1 + 0.35 * B)
 
@@ -53,23 +60,28 @@ function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor)
 		if Era == "Early" then Fuel = Fuel * 0.8 end
 	end
 
+	-- The air that went round the core still has all its oxygen, so the more of it the more there is to burn.
+	-- J79 1.5, F404 1.6, F100 1.65, RB199 1.8 and the B-1's F101 1.77
+	Boost = (Boost or 0) > 0 and math.Clamp(Boost, 1.1, 2) or math.min(1.4 + 0.45 * B, 1.85)
+
 	local Mass = Static / (9.81 * Weight) * (Burner and 1.05 or 1)
 	local Diameter = Girth * math.sqrt(Thrust) * (1 + B) ^ 0.25 * (Centrifugal and 1.3 or 1)
 	local Length = Diameter * (T.Turbine and 4.5 / (1 + 0.3 * B) or Type == "Pulsejet" and 6 or 4) * (Burner and 1.15 or 1) * (Centrifugal and 0.4 or 1)
 
 	return {
 		Type = Type, Bypass = B, Static = Static, Fuel = Fuel, Mass = Mass, Diameter = Diameter, Length = Length,
-		Spool = Spool, Afterburner = Burner, Centrifugal = Centrifugal, Turbine = T.Turbine,
+		Spool = Spool, Afterburner = Burner, Boost = Burner and Boost or 1, Centrifugal = Centrifugal, Turbine = T.Turbine,
 		Flow = Static / Flow, -- kg of air a second at full thrust
+		BurnerFuel = Burner and 1 + 6.07 * (Boost - 1) or 1, -- all the fuel it takes lit against unlit, 4.3 times for 1.55 times the thrust
 	}
 end
 
 -- Priced like a piston engine that gives the same thrust through a propeller at about 100 m/s
 ACF.JetKwPerKN = 80
 
---- Points for a jet, from its thrust. The afterburner adds a quarter
+--- Points for a jet, from its thrust. The afterburner adds a bit under half of what it boosts, a quarter for 1.55 times the thrust
 function ACF.JetCost(Specs)
-	return 5 + Specs.Static / 1000 * (Specs.Afterburner and 1.25 or 1) * ACF.JetKwPerKN / ACF.EngineKwPerPoint
+	return 5 + Specs.Static / 1000 * (1 + 0.4545 * (Specs.Boost - 1)) * ACF.JetKwPerKN / ACF.EngineKwPerPoint
 end
 
 --- Thrust share at Mach M against standing still, more ram for jets, less for big fans
@@ -89,7 +101,15 @@ function ACF.JetLapse(Specs, M)
 	return math.max(1 - (0.15 + 0.08 * B) * M + math.max(0.45 - 0.03 * B, 0.1) * M * M, 0.05)
 end
 
-ACF.Entities.AutoRegister(2026112204, function()
+--- Thrust share in thinner air, from how thick it is against sea level. Turbines lose less than the air does because it gets colder
+--- as well, until it stops doing that at about 36000 ft. The rest go with the air
+function ACF.JetAltitude(Turbine, Share)
+	if not Turbine then return Share end
+
+	return Share > 0.297 and Share ^ 0.7 or Share * 1.4394
+end
+
+ACF.Entities.AutoRegister(2027010101, function()
 	MENU_FIELD("String",  "Type",        {Title = "#acf.menu.fields.acf_jet.type", Default = "Turbojet", Choices = {
 		{ Value = "Turbojet", Label = "#acf.menu.jets.turbojet" },
 		{ Value = "LowBypass", Label = "#acf.menu.jets.low_bypass" },
@@ -106,6 +126,7 @@ ACF.Entities.AutoRegister(2026112204, function()
 		{ Value = "Modern", Label = "#acf.menu.jets.modern" },
 	}})
 	MENU_FIELD("Boolean", "Afterburner", {Title = "#acf.menu.fields.acf_jet.afterburner", Default = false})
+	MENU_FIELD("Number",  "BurnerBoost", {Title = "#acf.menu.fields.acf_jet.burner_boost", Min = 0, Max = 2, Default = 0, Decimals = 2})
 	MENU_FIELD("String",  "Compressor",  {Title = "#acf.menu.fields.acf_jet.compressor", Default = "Auto", Choices = {
 		{ Value = "Auto", Label = "#acf.menu.jets.auto" },
 		{ Value = "Centrifugal", Label = "#acf.menu.jets.centrifugal" },
