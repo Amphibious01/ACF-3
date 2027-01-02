@@ -14,42 +14,42 @@ end
 
 -- Thrust in newtons, both ways people know it
 local function FormatThrust(Newtons)
-	return Phrase("thrust"):format(Newtons / 1000, string.Comma(math.Round(Newtons * NToLbf)))
+	return Phrase("thrust"):format(string.Comma(math.Round(Newtons * NToLbf)), Newtons / 1000)
 end
 
 local function FormatFuel(Liters)
-	return Phrase("fuel"):format(Liters, Liters * ACF.LToGal)
+	return Phrase("fuel"):format(Liters * ACF.LToGal, Liters)
 end
 
-local function GetStats(Specs, WantsBurner)
-	local Lines = {}
-	local Burn  = Specs.Static * Specs.Fuel / 3600 / 0.8 * 60 -- L/min
-	local Still = Specs.Type ~= "Ramjet"
+-- Rows for everything about the engine, each with a function that fills it in
+local function AddStats(Card)
+	local Thrust, Burner, Fuel, Lit = Card:AddRow(Phrase("stats_static")), Card:AddRow(Phrase("stats_burner")), Card:AddRow(Phrase("stats_fuel")), Card:AddRow(Phrase("stats_fuel_burner"))
+	local Spool, Intake, Size       = Card:AddRow(Phrase("stats_spool")), Card:AddRow(Phrase("stats_intake")), Card:AddRow(Phrase("stats_size"))
+	local Mass, Cost                = Card:AddRow(Phrase("stats_mass")), Card:AddRow(Phrase("stats_cost"))
 
-	Lines[#Lines + 1] = Phrase(Still and "stats_static" or "stats_ram"):format(FormatThrust(Specs.Static))
+	return function(Specs, WantsBurner)
+		local Burn = Specs.Static * Specs.Fuel / 3600 / 0.8 * 60 -- L/min
+		local Area = ACF.JetIntakeArea(Specs)
 
-	if Specs.Afterburner then
-		Lines[#Lines + 1] = Phrase("stats_burner"):format(FormatThrust(Specs.Static * Specs.Boost))
-		Lines[#Lines + 1] = Phrase(Specs.Bypass > 0 and "stats_boost" or "stats_boost_turbojet"):format(Specs.Boost, Specs.Bypass)
-	elseif WantsBurner then
-		Lines[#Lines + 1] = Phrase(Specs.Turbine and "no_burner" or "no_burner_type"):format(ACF.JetBurnerBypass)
+		Thrust:SetValue(FormatThrust(Specs.Static), Specs.Type == "Ramjet" and Phrase("note_ram") or Phrase("note_static"))
+		Fuel:SetValue(FormatFuel(Burn), Phrase("note_fuel"))
+
+		if Specs.Afterburner then
+			Burner:SetValue(FormatThrust(Specs.Static * Specs.Boost), Phrase(Specs.Bypass > 0 and "note_boost" or "note_boost_turbojet"):format(Specs.Boost, Specs.Bypass))
+			Lit:SetValue(FormatFuel(Burn * Specs.BurnerFuel), Phrase("note_fuel_burner"):format(Specs.BurnerFuel))
+		elseif WantsBurner and Specs.Turbine then
+			Burner:SetValue(Phrase("none"), Phrase("note_no_burner"):format(ACF.JetBurnerBypass))
+		end
+
+		Burner:SetVisible(Specs.Afterburner or WantsBurner and Specs.Turbine or false)
+		Lit:SetVisible(Specs.Afterburner)
+
+		Spool:SetValue(Phrase("seconds"):format(Specs.Spool), Phrase("note_spool"))
+		Intake:SetValue(Phrase("area"):format(Area * 1550, Area), Phrase("note_intake"))
+		Size:SetValue(Phrase("size"):format(Specs.Diameter * 39.37, Specs.Length * 39.37))
+		Mass:SetValue(Phrase("mass"):format(string.Comma(math.Round(Specs.Mass * 2.20462)), ACF.FormatMass(Specs.Mass)))
+		Cost:SetValue(ACF.FormatCost(ACF.JetCost(Specs)))
 	end
-
-	Lines[#Lines + 1] = ""
-	Lines[#Lines + 1] = Phrase("stats_fuel"):format(FormatFuel(Burn))
-
-	if Specs.Afterburner then Lines[#Lines + 1] = Phrase("stats_fuel_burner"):format(FormatFuel(Burn * Specs.BurnerFuel), Specs.BurnerFuel) end
-
-	local Area = ACF.JetIntakeArea(Specs)
-
-	Lines[#Lines + 1] = ""
-	Lines[#Lines + 1] = Phrase("stats_spool"):format(Specs.Spool)
-	Lines[#Lines + 1] = Phrase("stats_intake"):format(Area, Area * 1550)
-	Lines[#Lines + 1] = Phrase("stats_size"):format(Specs.Diameter * 39.37, Specs.Length * 39.37)
-	Lines[#Lines + 1] = Phrase("stats_mass"):format(ACF.FormatMass(Specs.Mass), string.Comma(math.Round(Specs.Mass * 2.20462)))
-	Lines[#Lines + 1] = Phrase("stats_cost"):format(ACF.FormatCost(ACF.JetCost(Specs)))
-
-	return table.concat(Lines, "\n")
 end
 
 local function PlotThrust(Graph, Specs)
@@ -106,52 +106,49 @@ ACF.Menu.RegisterPage({
 	Build = function(Menu, Contexts)
 		local Jet = Contexts.Jet
 
-		Menu:AddTitle("#acf.menu.jets.settings")
-		Menu:AddLabel("#acf.menu.jets.desc")
-		Menu:AddPresets(Jet)
+		local Width = Menu:GetWide() - 24 -- what the cards leave
+
+		local Intro = Menu:AddCard("#acf.menu.jets.settings", "#acf.menu.jets.desc")
+		Intro:AddPresets(Jet)
 		ACF.GhostAircraftPart(Jet)
 
-		ACF.Menu.AddTitledField(Menu, Jet, "Type")
+		local Kind     = Menu:AddCard("#acf.menu.jets.kind")
+		ACF.Menu.AddTitledField(Kind, Jet, "Type")
+		local TypeDesc = Kind:AddNote()
+		local Drawing  = Kind:AddVisualizer()
 
-		local TypeDesc = Menu:AddHelp()
-		local Drawing  = Menu:AddVisualizer()
-		local Width    = Menu:GetWide()
-
-		Drawing:SetSize(Width, Width * 0.42)
+		Drawing:SetTall(Width * 0.5)
 		Drawing:SetDrawFunc(function(Panel, W, H) ACF.DrawJet(Panel, W, H, GetSpecs(Jet)) end)
 
-		Menu:AddField(Jet, "Thrust")
+		local Setup  = Menu:AddCard("#acf.menu.jets.setup")
+		Setup:AddField(Jet, "Thrust")
+		local Bypass = Setup:AddField(Jet, "Bypass")
+		local Burner = Setup:AddField(Jet, "Afterburner")
+		local Compressor = ACF.Menu.AddTitledField(Setup, Jet, "Compressor")
 
-		local Bypass     = Menu:AddField(Jet, "Bypass")
-		local Burner     = Menu:AddField(Jet, "Afterburner")
-		local Compressor = ACF.Menu.AddTitledField(Menu, Jet, "Compressor")
+		ACF.Menu.AddTitledField(Setup, Jet, "Era")
+		ACF.Menu.AddTitledField(Setup, Jet, "Nozzle")
+		ACF.Menu.AddTitledField(Setup, Jet, "Design")
 
-		ACF.Menu.AddTitledField(Menu, Jet, "Era")
-		ACF.Menu.AddTitledField(Menu, Jet, "Nozzle")
-		ACF.Menu.AddTitledField(Menu, Jet, "Design")
+		local Stats     = Menu:AddCard("#acf.menu.jets.info")
+		local ShowStats = AddStats(Stats)
 
-		local Info  = Menu:AddCollapsible("#acf.menu.jets.info", nil, "icon16/monitor_edit.png")
-		local Stats = Info:AddLabel()
+		local Speed     = Menu:AddCard("#acf.menu.jets.graph")
+		local GraphDesc = Speed:AddNote()
+		local Graph     = Speed:AddPaddedGraph(Width * 0.58)
 
-		Menu:AddTitle("#acf.menu.jets.graph")
-
-		local Graph = Menu:AddGraph()
-
-		Graph:SetSize(Width, Width * 0.5)
 		Graph:SetXLabel("#acf.menu.jets.mach")
 		Graph:SetYLabel("#acf.menu.jets.lbf")
 		Graph:SetFidelity(8)
 
-		local GraphDesc = Menu:AddHelp()
-		local High      = Menu:AddCollapsible("#acf.menu.jets.height", false, "icon16/weather_clouds.png")
-
-		High:AddLabel("#acf.menu.jets.height_desc")
-
+		local High  = Menu:AddCard("#acf.menu.jets.height", "#acf.menu.jets.height_desc")
 		local Table = High:AddTable(4, #Heights + 1)
 
-		Table.SetCellsSize(68, 20)
+		Table.SetCellsSize(math.floor(Width / 4) - 6, 22)
+		Table:DockMargin(12, 8, 0, 0)
+		Table:GetParent():SetTall((#Heights + 1) * 22 + 16)
 
-		for X, Name in ipairs({ "height_ft", "height_air", "dry", "burner" }) do Table.SetCellValue(X, 1, Phrase(Name)) end
+		for X, Name in ipairs({ "height_ft", "height_air", "dry", "burner" }) do Table.SetCellValue(X, 1, Phrase(Name), "ACF_Bold") end
 
 		local function Update()
 			if not IsValid(Stats) then return end
@@ -166,7 +163,7 @@ ACF.Menu.RegisterPage({
 			Compressor:SetShown(Specs.Turbine or false)
 
 			TypeDesc:SetText(Phrase("types." .. Specs.Type))
-			Stats:SetText(GetStats(Specs, Jet:Get("Afterburner")))
+			ShowStats(Specs, Jet:Get("Afterburner"))
 			GraphDesc:SetText(Phrase("graph_desc_" .. (Specs.Turbine and "turbine" or Specs.Type:lower())))
 
 			PlotThrust(Graph, Specs)

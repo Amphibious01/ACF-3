@@ -161,8 +161,8 @@ end
 
 --- A jet engine cut open, front on the left
 function ACF.DrawJet(Panel, W, H, Specs)
-	local Room = H - 46
-	local Long = min(W * 0.86, Room * Specs.Length / Specs.Diameter)
+	local Room = H - 64
+	local Long = min(W * 0.8, Room * Specs.Length / Specs.Diameter)
 	local Tall = max(min(Long * Specs.Diameter / Specs.Length, Room), 44) * 0.5 -- Long thin ones are drawn a bit thicker, or there's nothing to see
 	local X    = (W - Long) * 0.5
 	local Mid  = H * 0.5 + 6
@@ -173,9 +173,9 @@ function ACF.DrawJet(Panel, W, H, Specs)
 		Simple[Specs.Type](Panel, X, Mid, Long, Tall)
 	end
 
-	draw.SimpleText(Phrase("jets.hover"), "ACF_Label", W * 0.5, 3, Text, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-	draw.SimpleText(Phrase("jets.front"), "ACF_Label", 4, H - 3, Text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
-	draw.SimpleText(Phrase("jets.back"), "ACF_Label", W - 4, H - 3, Text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+	draw.SimpleText(Phrase("jets.hover"), "ACF_Note", W * 0.5, 8, Text, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+	draw.SimpleText(Phrase("jets.front"), "ACF_Bold", 10, H - 8, Text, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+	draw.SimpleText(Phrase("jets.back"), "ACF_Bold", W - 10, H - 8, Text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
 end
 
 -- A blade from the front, turned by Angle. Chords are like the ones it flies with
@@ -209,8 +209,8 @@ end
 --- A propeller from the front, and one of its blades from the tip
 -- @param Low, High How far the blades move, the same for a fixed pitch one. Beta is where they are now.
 function ACF.DrawPropeller(Panel, W, H, Count, Width, Low, High, Beta, Ducted)
-	local Radius = (H - 34) * 0.5
-	local X, Y   = W * 0.27, H * 0.5 + 6
+	local Radius = (H - 48) * 0.5
+	local X, Y   = W * 0.27, H * 0.5
 
 	for I = 1, Count do DrawBlade(X, Y, Radius, math.pi * 2 * I / Count, Width) end
 
@@ -262,7 +262,7 @@ function ACF.DrawPropeller(Panel, W, H, Count, Width, Low, High, Beta, Ducted)
 		Last = Now
 	end
 
-	draw.SimpleText(Phrase("propellers.angle"):format(math.Round(Beta, 1)), "ACF_Label", Cx, 3, Text, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-	draw.SimpleText(Phrase("propellers.turns"), "ACF_Label", W - 4, H - 3, Text, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
+	draw.SimpleText(Phrase("propellers.angle"):format(math.Round(Beta, 1)), "ACF_Bold", Cx, 10, Text, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+	draw.SimpleText(Phrase("propellers.turns"), "ACF_Note", Cx, H - 10, Text, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
 	Panel:AddRegion(Cx - Chord * 0.62, 20, Chord * 1.24, H - 40, Phrase(High > Low and "propellers.parts.moving" or "propellers.parts.fixed"))
 end

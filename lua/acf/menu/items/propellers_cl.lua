@@ -10,6 +10,8 @@ local AirDensity  = 1.225
 local ThrustColor = Color(65, 65, 255)
 local PowerColor  = Color(255, 65, 65)
 local EngineColor = Color(127, 127, 127)
+local GoodColor   = Color(70, 160, 80)
+local BadColor    = Color(215, 130, 30)
 
 -- What the propeller is tried out with. Nothing about these is spawned
 local TryPower = CreateClientConVar("acf_menu_propeller_power", "180", true, false, "Engine power the ACF menu works propellers out with, in horsepower.", 5, 5000)
@@ -32,21 +34,26 @@ local function GetAngles(Prop)
 	return math.min(A, B), math.max(A, B)
 end
 
--- What's wrong with it, or nothing. Standing is what it does before it moves, Best the most power it ever takes
+-- What's wrong with it, if anything: a header and what to do about it. Standing is what it does before it moves, Best the most power it ever takes
 local function GetVerdict(TipMach, Power, RPM, Standing, Best, Fixed)
-	local Found = {}
+	local Headers, Found = {}, {}
 
-	if TipMach > 0.95 then Found[#Found + 1] = Phrase("verdict_tips"):format(TipMach) end
-
-	if Standing.RPM < RPM * 0.8 then
-		Found[#Found + 1] = Phrase(Fixed and "verdict_heavy_fixed" or "verdict_heavy"):format(Standing.RPM)
-	elseif Best < Power * 0.75 then
-		Found[#Found + 1] = Phrase(Fixed and "verdict_light_fixed" or "verdict_light"):format(Best / Power * 100)
+	local function Add(Name, ...)
+		Headers[#Headers + 1] = Phrase("verdict_" .. Name):format(...)
+		Found[#Found + 1]     = Phrase("verdict_" .. Name .. "_desc" .. (Fixed and Name ~= "tips" and "_fixed" or ""))
 	end
 
-	if not Found[1] then Found[1] = Phrase("verdict_good") end
+	if TipMach > 0.95 then Add("tips", TipMach) end
 
-	return table.concat(Found, "\n\n")
+	if Standing.RPM < RPM * 0.8 then
+		Add("heavy", Standing.RPM)
+	elseif Best < Power * 0.75 then
+		Add("light", Best / Power * 100)
+	end
+
+	if not Found[1] then return GoodColor, Phrase("verdict_good"), Phrase("verdict_good_desc") end
+
+	return BadColor, table.concat(Headers, "\n"), table.concat(Found, "\n\n")
 end
 
 ACF.Menu.RegisterPage({
@@ -67,52 +74,54 @@ ACF.Menu.RegisterPage({
 		local Flight = ACF.Flight
 		local Prop   = Contexts.Prop
 
-		Menu:AddTitle("#acf.menu.propellers.settings")
-		Menu:AddLabel("#acf.menu.propellers.desc")
-		Menu:AddPresets(Prop)
+		local Width = Menu:GetWide() - 24 -- what the cards leave
+
+		local Intro = Menu:AddCard("#acf.menu.propellers.settings", "#acf.menu.propellers.desc")
+		Intro:AddPresets(Prop)
 		ACF.GhostAircraftPart(Prop)
 
-		local Drawing = Menu:AddVisualizer()
-		local Width   = Menu:GetWide()
+		local Shape   = Menu:AddCard("#acf.menu.propellers.shape")
+		local Drawing = Shape:AddVisualizer()
 		local Shown   = 0 -- blade angle in the drawing
 
-		Drawing:SetSize(Width, Width * 0.5)
+		Drawing:SetTall(Width * 0.55)
 		Drawing:SetDrawFunc(function(Panel, W, H)
 			local Low, High = GetAngles(Prop)
 
 			ACF.DrawPropeller(Panel, W, H, math.Round(Prop:Get("Blades")), Prop:Get("BladeWidth"), Low, High, Shown, Prop:Get("Ducted"))
 		end)
 
-		Menu:AddField(Prop, "Diameter")
-		Menu:AddField(Prop, "Blades")
-		Menu:AddField(Prop, "BladeWidth")
+		Shape:AddField(Prop, "Diameter")
+		Shape:AddField(Prop, "Blades")
+		Shape:AddField(Prop, "BladeWidth")
+		Shape:AddField(Prop, "Reverse")
+		ACF.Menu.AddTitledField(Shape, Prop, "Design")
 
-		ACF.Menu.AddTitledField(Menu, Prop, "PitchMode")
+		local Angles = Menu:AddCard("#acf.menu.propellers.angles")
+		ACF.Menu.AddTitledField(Angles, Prop, "PitchMode")
 
-		local ModeDesc = Menu:AddHelp()
-		local Pitch    = Menu:AddField(Prop, "Pitch")
-		local Moving   = { Menu:AddField(Prop, "PitchMin"), Menu:AddField(Prop, "PitchMax"), Menu:AddField(Prop, "PitchRate") }
-		local Governor = Menu:AddField(Prop, "GovernorRPM")
+		local ModeDesc = Angles:AddNote()
+		local Pitch    = Angles:AddField(Prop, "Pitch")
+		local Moving   = { Angles:AddField(Prop, "PitchMin"), Angles:AddField(Prop, "PitchMax"), Angles:AddField(Prop, "PitchRate") }
+		local Governor = Angles:AddField(Prop, "GovernorRPM")
 
-		Menu:AddField(Prop, "Reverse")
-		ACF.Menu.AddTitledField(Menu, Prop, "Design")
+		local Try     = Menu:AddCard("#acf.menu.propellers.try", "#acf.menu.propellers.try_desc")
+		local Power   = Try:AddSlider("#acf.menu.propellers.try_power", 5, 3000)
+		local RPM     = Try:AddSlider("#acf.menu.propellers.try_rpm", 200, 4000)
+		local Verdict = Try:AddCallout()
 
-		Menu:AddTitle("#acf.menu.propellers.try")
-		Menu:AddLabel("#acf.menu.propellers.try_desc")
+		local Pull = Try:AddRow(Phrase("stats_static"))
+		local Tips = Try:AddRow(Phrase("stats_tips"))
+		local Size = Try:AddRow(Phrase("stats_pitch"))
+		local Mass = Try:AddRow(Phrase("stats_mass"))
 
-		local Power = Menu:AddSlider("#acf.menu.propellers.try_power", 5, 3000)
-		local RPM   = Menu:AddSlider("#acf.menu.propellers.try_rpm", 200, 4000)
+		local Speed = Menu:AddCard("#acf.menu.propellers.graph", "#acf.menu.propellers.graph_desc")
+		local Graph = Speed:AddPaddedGraph(Width * 0.58)
 
-		local Verdict = Menu:AddHelp()
-		local Stats   = Menu:AddLabel()
-		local Graph   = Menu:AddGraph()
-
-		Graph:SetSize(Width, Width * 0.5)
 		Graph:SetXLabel("#acf.menu.propellers.airspeed")
 		Graph:SetXSpacing(50)
 
-		Menu:AddHelp("#acf.menu.propellers.graph_desc")
-		Menu:AddLabel("#acf.menu.propellers.info_desc")
+		Menu:AddCard("#acf.menu.propellers.info", "#acf.menu.propellers.info_desc")
 
 		local Wanted -- blade count and width the table is still being worked out for
 
@@ -161,21 +170,19 @@ ACF.Menu.RegisterPage({
 
 			local Inches = Prop:Get("Diameter")
 			local Travel = 0.75 * math.pi * Inches * math.tan(math.rad(Prop:Get("Pitch")))
-			local Mass   = Flight.PropellerMass(D, math.Round(Prop:Get("Blades")), Prop:Get("BladeWidth"), Fixed, Prop:Get("Ducted"))
-			local Lines  = {
-				Phrase("stats_static"):format(FormatThrust(Standing.Thrust / NToLbf), Standing.RPM, Standing.Power),
-				Phrase("stats_tips"):format(TipMach, Turning),
-				Phrase("stats_mass"):format(ACF.FormatMass(Mass), math.Round(Mass * 2.20462)),
-			}
+			local Weight = Flight.PropellerMass(D, math.Round(Prop:Get("Blades")), Prop:Get("BladeWidth"), Fixed, Prop:Get("Ducted"))
 
-			if Fixed then Lines[#Lines + 1] = Phrase("size"):format(math.Round(Inches), math.Round(Travel)) end
+			Pull:SetValue(FormatThrust(Standing.Thrust / NToLbf), Phrase("note_static"):format(Standing.RPM, Standing.Power))
+			Tips:SetValue(Phrase("tip_speed"):format(TipMach), Phrase("note_tips"):format(Turning))
+			Mass:SetValue(Phrase("mass"):format(string.Comma(math.Round(Weight * 2.20462)), ACF.FormatMass(Weight)))
+			Size:SetValue(Phrase("size"):format(math.Round(Inches), math.Round(Travel)), Phrase("note_pitch"))
+			Size:SetVisible(Fixed)
 
-			Stats:SetText(table.concat(Lines, "\n"))
-			Verdict:SetText(GetVerdict(TipMach, Most, Turning, Standing, Best, Fixed))
+			Verdict:SetMessage(GetVerdict(TipMach, Most, Turning, Standing, Best, Fixed))
 		end
 
 		local function Update()
-			if not IsValid(Stats) then return end
+			if not IsValid(Graph) then return end
 
 			local Mode     = Prop:Get("PitchMode")
 			local Governed = Mode == "ConstantSpeed"
@@ -200,8 +207,7 @@ ACF.Menu.RegisterPage({
 			else
 				Graph:Clear()
 				Shown = GetAngles(Prop)
-				Verdict:SetText(Phrase("working"))
-				Stats:SetText("")
+				Verdict:SetMessage(EngineColor, Phrase("working"), Phrase("working_desc"))
 			end
 
 			Menu:InvalidateLayout()
