@@ -26,13 +26,15 @@ ACF.JetEras  = Eras
 -- The most bypass an engine can have and still fit an afterburner. The B-1's F101 has 2, and nobody ever built one with much more
 ACF.JetBurnerBypass = 2.5
 
--- What every afterburner did before they could be set, old dupes keep it
-ACF.JetOldBoost = 1.55
+-- How much thrust an afterburner gives against without it. The air that went round the core still has all its oxygen, so the more of it
+-- the more there is to burn. J79 1.5, F404 1.6, F100 1.65, RB199 1.8 and the B-1's F101 1.77
+function ACF.JetBurnerBoost(Bypass)
+	return math.min(1.4 + 0.45 * Bypass, 1.85)
+end
 
---- Everything about a jet from its five settings, the same numbers in the menu and in flight
+--- Everything about a jet from its settings, the same numbers in the menu and in flight
 --- Thrust in kN at sea level standing still (at Mach 1 for a ramjet). Returns a table in SI units
---- Boost is the thrust with the afterburner lit against without, 0 or nil for what an engine with that bypass ratio has
-function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor, Boost)
+function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor)
 	local T = Types[Type] or Types.Turbojet
 	local E = Eras[Era] or Eras.ColdWar
 	local B = T.Turbine and math.Clamp(Bypass or T.Bypass, 0, 10) or 0
@@ -60,9 +62,7 @@ function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor, Boost)
 		if Era == "Early" then Fuel = Fuel * 0.8 end
 	end
 
-	-- The air that went round the core still has all its oxygen, so the more of it the more there is to burn.
-	-- J79 1.5, F404 1.6, F100 1.65, RB199 1.8 and the B-1's F101 1.77
-	Boost = (Boost or 0) > 0 and math.Clamp(Boost, 1.1, 2) or math.min(1.4 + 0.45 * B, 1.85)
+	local Boost = Burner and ACF.JetBurnerBoost(B) or 1
 
 	local Mass = Static / (9.81 * Weight) * (Burner and 1.05 or 1)
 	local Diameter = Girth * math.sqrt(Thrust) * (1 + B) ^ 0.25 * (Centrifugal and 1.3 or 1)
@@ -70,10 +70,18 @@ function ACF.JetSpecs(Type, Bypass, Thrust, Era, Afterburner, Compressor, Boost)
 
 	return {
 		Type = Type, Bypass = B, Static = Static, Fuel = Fuel, Mass = Mass, Diameter = Diameter, Length = Length,
-		Spool = Spool, Afterburner = Burner, Boost = Burner and Boost or 1, Centrifugal = Centrifugal, Turbine = T.Turbine,
+		Spool = Spool, Afterburner = Burner, Boost = Boost, Centrifugal = Centrifugal, Turbine = T.Turbine,
 		Flow = Static / Flow, -- kg of air a second at full thrust
-		BurnerFuel = Burner and 1 + 6.07 * (Boost - 1) or 1, -- all the fuel it takes lit against unlit, 4.3 times for 1.55 times the thrust
+		BurnerFuel = 1 + 6.07 * (Boost - 1), -- all the fuel it takes lit against unlit, 4.3 times for 1.55 times the thrust
 	}
+end
+
+-- Meters a second the air goes into the engine face, sizes how big an intake it needs
+local FaceSpeed = 150
+
+--- Intake opening a jet needs for all of its thrust, m^2
+function ACF.JetIntakeArea(Specs)
+	return Specs.Flow / 1.225 / FaceSpeed
 end
 
 -- Priced like a piston engine that gives the same thrust through a propeller at about 100 m/s
@@ -126,7 +134,6 @@ ACF.Entities.AutoRegister(2027010101, function()
 		{ Value = "Modern", Label = "#acf.menu.jets.modern" },
 	}})
 	MENU_FIELD("Boolean", "Afterburner", {Title = "#acf.menu.fields.acf_jet.afterburner", Default = false})
-	MENU_FIELD("Number",  "BurnerBoost", {Title = "#acf.menu.fields.acf_jet.burner_boost", Min = 0, Max = 2, Default = 0, Decimals = 2})
 	MENU_FIELD("String",  "Compressor",  {Title = "#acf.menu.fields.acf_jet.compressor", Default = "Auto", Choices = {
 		{ Value = "Auto", Label = "#acf.menu.jets.auto" },
 		{ Value = "Centrifugal", Label = "#acf.menu.jets.centrifugal" },

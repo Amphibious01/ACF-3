@@ -713,7 +713,7 @@ function PANEL:AddGraph()
 		draw.SimpleText(self.XLabel, "ACF_Label", w, h - 2, self.FGColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
 		draw.SimpleText(self.YLabel, "ACF_Label", 2, 0, self.FGColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 
-		local PosText = "(" .. math.floor(ScaledMouseX) .. "," .. math.floor(ScaledMouseY) ..  ")"
+		local PosText = "(" .. math.Round(ScaledMouseX, self.XRange < 10 and 2 or 0) .. "," .. math.floor(ScaledMouseY) ..  ")"
 		if Hovering then
 			if LocalMouseY < (h / 2) then
 				draw.SimpleText(PosText, "ACF_Label", w, 0, self.FGColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)

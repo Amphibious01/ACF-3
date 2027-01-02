@@ -10,7 +10,6 @@ local InchToMeter = 0.0254
 local SoundSpeed  = 340
 local BuriedEvery = 2    -- seconds between looks at what's in front of the engine
 local Relight     = 3    -- seconds before a flamed out engine can light again
-local FaceSpeed   = 150  -- m/s the air goes into the engine face, sizes how big an intake it needs
 local StallAngle  = math.rad(30) -- intake air at more than this off its face starts to lose recovery
 local FlameAngle  = math.rad(60) -- and the engine flames out past this
 
@@ -28,19 +27,9 @@ function ENT:ACF_PreSpawn()
 	self:SetScaledModel(ACF.AircraftModels.jet_axial)
 end
 
--- Jets from before the afterburner could be set fly like they always did
-function ENT.ACF_OnVerifyClientData(ClientData)
-	if ClientData.BurnerBoost ~= nil then return end
-
-	ClientData.BurnerBoost = ACF.JetOldBoost
-
-	-- It did nothing on these back then
-	if (tonumber(ClientData.Bypass) or 0) > 1 then ClientData.Afterburner = false end
-end
-
 function ENT:ACF_PostUpdateEntityData()
 	local Specs = ACF.JetSpecs(self:ACF_GetUserVar("Type"), self:ACF_GetUserVar("Bypass"), self:ACF_GetUserVar("Thrust"),
-		self:ACF_GetUserVar("Era"), self:ACF_GetUserVar("Afterburner"), self:ACF_GetUserVar("Compressor"), self:ACF_GetUserVar("BurnerBoost"))
+		self:ACF_GetUserVar("Era"), self:ACF_GetUserVar("Afterburner"), self:ACF_GetUserVar("Compressor"))
 
 	local D, L = Specs.Diameter / InchToMeter, Specs.Length / InchToMeter
 
@@ -50,7 +39,7 @@ function ENT:ACF_PostUpdateEntityData()
 	self.Specs      = Specs
 	self.Fuels      = Specs.Turbine and TurbineFuels or SimpleFuels
 	self.FuelTypes  = self.Fuels
-	self.NeedArea   = Specs.Flow / (Flight and Flight.AirDensity or 1.225) / FaceSpeed -- m^2 of intake for full thrust
+	self.NeedArea   = ACF.JetIntakeArea(Specs)
 	self.Intakes    = self.Intakes or {}
 	self.Spool      = self.Spool or 0
 	self.Throttle   = self.Throttle or 0
