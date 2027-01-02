@@ -94,6 +94,18 @@ do
 		ply:SetFOV(FOV, 0, nil)
 	end)
 
+	-- A long trace across the whole map with everything on the contraption left out can take as long as a whole tick,
+	-- so aircraft without anything to aim only do one now and then
+	local function NeedsHitPos(SelfTbl)
+		local Live = SelfTbl.ACF_LiveData
+
+		if not SelfTbl.Flying or next(Live.Turrets) or IsValid(Live.GuidanceComputer) or IsValid(Live.TurretComputer) then return true end
+
+		local Connected = SelfTbl.Outputs.HitPos.Connected
+
+		return Connected and next(Connected) ~= nil
+	end
+
 	local CamTraceConfig = { endpos = Vector(), output = {} } -- Reused, only HitPos is kept and every trace makes a new one
 	function ENT:ProcessCameras(SelfTbl)
 		if self:GetDisableAIOCam() then return end
@@ -114,7 +126,7 @@ do
 			Optics:SetAIOAim(SelfTbl.Driver, CamDir, SelfTbl.CamLocked, SelfTbl.FOV, SelfTbl.Filter)
 		end
 
-		if SelfTbl.iters % 4 ~= 0 then return end -- Only traced when ProcessTurrets runs, since filtering a whole contraption is slow
+		if SelfTbl.iters % (NeedsHitPos(SelfTbl) and 4 or 16) ~= 0 then return end -- Only traced when ProcessTurrets runs, since filtering a whole contraption is slow
 
 		-- debugoverlay.Line(CamPos, CamPos + CamDir * 100, 0.1, Color(255, 0, 0), true)
 

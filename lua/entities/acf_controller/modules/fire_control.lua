@@ -259,6 +259,8 @@ do
 		if SelfTbl.TurretLocked then return end
 		if self:GetDisableAIOCam() then return end -- I guess bro
 
+		HitPos = HitPos or SelfTbl.HitPos or vector_origin -- Not looked up every time without turrets
+
 		local Primary = self:GetWeapon(1)
 		local BreechReference = IsValid(Primary) and Primary.BreechReference
 		local ReloadAngle = self:GetReloadAngle()
