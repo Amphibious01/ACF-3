@@ -16,7 +16,14 @@ local Running = {}
 local Young = {}
 
 -- These are held by control points and never end on their own
-local Endless = { acf_afterburner = true, acf_afterburner_flat = true, acf_rocket = true, acf_burner = true }
+local Endless = {
+	acf_afterburner      = true,
+	acf_afterburner_flat = true,
+	acf_rocket           = true,
+	acf_burner           = true,
+	acf_vapour_cone      = true,
+	acf_vortex_root      = true,
+}
 
 local ThreeOf = Vector()
 
