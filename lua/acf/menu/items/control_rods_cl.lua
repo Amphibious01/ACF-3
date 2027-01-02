@@ -213,7 +213,7 @@ ACF.Menu.RegisterPage({
 		local function Turns() return Get("Kind") ~= "Sweep" end
 
 		Only(Turns, Limits:AddField(Rod, "MaxDown"))
-		Only(Turns, Limits:AddField(Rod, "MaxUp"))
+		Only(function() return Turns() and Get("Kind") ~= "Slat" end, Limits:AddField(Rod, "MaxUp"))
 		Limits:AddField(Rod, "Rate")
 
 		local Notes = Only(IsKind("Steering"), Limits:AddCallout())
@@ -233,7 +233,7 @@ ACF.Menu.RegisterPage({
 			local Kg, MaxBend, MaxTwist = ACF.ControlRodSpecs(Get("Diameter"), Get("Length"))
 			local List = GetNotes(Get)
 
-			TypeNote:SetText(Phrase(Kind == "Sweep" and "sweep_desc" or Kind == "Airbrake" and "airbrake_desc" or "steering_desc"))
+			TypeNote:SetText(Phrase(Kind == "Sweep" and "sweep_desc" or Kind == "Airbrake" and "airbrake_desc" or Kind == "Slat" and "slat_desc" or "steering_desc"))
 
 			Mass:SetValue(ACF.FormatMass(Kg))
 			Bend:SetValue(("%s ft-lb"):format(string.Comma(math.Round(MaxBend * 0.737562, -1))))

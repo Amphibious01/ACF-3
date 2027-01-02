@@ -222,7 +222,7 @@ function Flight.MeasureAirbrake(Rod, Base, Real, Wait)
 end
 
 --- Gives every rod its positive way round, however it was placed: trailing edge down, or to the right on an upright one.
---- A swing wing's goes back
+--- A swing wing's goes back, and a slat's brings the front of the wing down
 function Flight.FaceRod(Rod, Base)
 	local _, Ang = Flight.GetNeutralPose(Rod)
 	local Axis   = Base:WorldToLocal(Base:GetPos() + Ang:Up())
@@ -235,7 +235,7 @@ function Flight.FaceRod(Rod, Base)
 
 	local Way = (abs(Axis.y) > 0.1 and Axis.y < 0 or abs(Axis.y) <= 0.1 and Axis.z >= 0) and 1 or -1
 
-	Rod:SetWay(Way)
+	Rod:SetWay(Rod.IsSlat and -Way or Way)
 end
 
 --- How a rod sits in the baseplate's frame at neutral: its middle in inches, and the axis it turns about, right handed

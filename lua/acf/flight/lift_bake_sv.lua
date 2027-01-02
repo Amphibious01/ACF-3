@@ -8,6 +8,8 @@ local Flight = ACF.Flight
 local InchToMeter = 0.0254
 local MaxThinness = 0.25 -- thickness against chord and span
 local RodThinness = 0.7  -- against the chord, for what hangs on a control rod
+local NoseThinness = 2   -- and for a slat, which is only the front of a wing
+local FullSlat    = 0.1  -- share of the chord a slat has to be for all it can do
 local MinArea     = 31   -- in^2, about 0.02 m^2
 local FacingFlow  = 0.8  -- normals closer than this to the flight direction are bulkheads, not wings
 local Parallel    = math.cos(math.rad(5))
@@ -236,7 +238,7 @@ local function MakePanel(C)
 	local Chord, Span, Thick = C1 - C0, S1 - S0, N1 - N0
 
 	-- The back of a wing cut off for a control rod is thick for how short it is
-	if Chord <= 0 or Span <= 0 or Thick > (C.Rod and RodThinness or MaxThinness) * Chord or Thick > MaxThinness * Span then return end
+	if Chord <= 0 or Span <= 0 or Thick > (C.Rod and (C.Rod.IsSlat and NoseThinness or RodThinness) or MaxThinness) * Chord or Thick > MaxThinness * Span then return end
 
 	-- How much of the broad faces the air reaches, and whether the span ends are buried in something
 	local Face, FaceExp, EndLo, EndLoExp, EndHi, EndHiExp = 0, 0, 0, 0, 0, 0
@@ -520,7 +522,8 @@ local function BuildWing(Panels, Real, Base, Index, HalfSpan)
 		if Rod and not Axes[Rod] then Axes[Rod] = RodAxes(Rod, Base, Nx, Ny, Nz, Cx, Cy, Cz, Sx, Sy, Sz) end
 
 		if Rod then
-			P.Control = Axes[Rod].Sign
+			P.Control = not Rod.IsSlat and Axes[Rod].Sign or nil
+			P.Slat    = Rod.IsSlat and Rod or nil
 
 			if not P.Control then AllControls = false end
 		elseif IsValid(Ent) and Ent.ACF_ControlSurface then
@@ -613,6 +616,7 @@ local function BuildWing(Panels, Real, Base, Index, HalfSpan)
 		local Low, High = math.huge, -math.huge
 		local Front, Rear = -math.huge, math.huge
 		local Shares, Controls, OnRods = {}, {}, {}
+		local Slats = nil
 
 		Pause()
 
@@ -634,7 +638,10 @@ local function BuildWing(Panels, Real, Base, Index, HalfSpan)
 				Front, Rear = max(Front, Box + Lead), min(Rear, Box + Back)
 				Low, High   = min(Low, P.WN - P.Thick * 0.5), max(High, P.WN + P.Thick * 0.5)
 
-				if P.Control and P.Rod then
+				if P.Slat then
+					Slats = Slats or {}
+					Slats[#Slats + 1] = { PI = PI, Ent = P.Slat, Frac = Overlap / (B - A), Chord = Lead - Back, Front = Box + Lead }
+				elseif P.Control and P.Rod then
 					-- All of a rod's props in a strip are one surface, a top and bottom skin don't steer twice
 					local R = OnRods[P.Rod]
 
@@ -699,6 +706,15 @@ local function BuildWing(Panels, Real, Base, Index, HalfSpan)
 				end
 			end
 
+			-- Only what's along the front of the wing is one, and a thin one does less
+			for I = #(Slats or {}), 1, -1 do
+				local L = Slats[I]
+
+				L.Frac = L.Frac * min(L.Chord / Chord / FullSlat, 1)
+
+				if Front - L.Front > 0.1 * Chord or L.Chord > 0.5 * Chord then table.remove(Slats, I) end
+			end
+
 			Strips[#Strips + 1] = {
 				X = (Cx * CC + Sx * SS + Nx * NN) * InchToMeter,
 				Y = (Cy * CC + Sy * SS + Ny * NN) * InchToMeter,
@@ -707,6 +723,7 @@ local function BuildWing(Panels, Real, Base, Index, HalfSpan)
 				Chord  = Chord * InchToMeter,
 				Shares = Shares,
 				Flaps  = Flaps,
+				Slats  = Slats,
 				Zero   = SZero / SArea, -- added to the angle of attack, cambered and pitched up sections lift at zero
 			}
 		end
@@ -730,7 +747,7 @@ local function BuildWing(Panels, Real, Base, Index, HalfSpan)
 	for PI, P in ipairs(Panels) do
 		-- Control surfaces hang off the wing in front of them, only an all moving one has a root of its own
 		-- A grid fin is a deep box, it holds
-		if P.Control and (not AllControls or P.Ent.ACF_GridArea) then continue end
+		if P.Slat or P.Control and (not AllControls or P.Ent.ACF_GridArea) then continue end
 
 		if P.WS0 < Root - Touching and P.WS1 > Root + Touching then
 			table.insert(JointAt(Root, 1).Members, PI)

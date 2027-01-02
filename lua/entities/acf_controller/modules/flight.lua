@@ -412,7 +412,7 @@ end
 -- Engines and gearboxes of the whole aircraft, its propellers can be on any of them
 local function FindPowerplant(Controller, Base)
 	local Con = Base:CFW_GetContraption()
-	local Engines, Gearboxes, Rockets, Burners, Gears, Airbrakes, Sweeps = {}, {}, {}, {}, {}, {}, {}
+	local Engines, Gearboxes, Rockets, Burners, Gears, Airbrakes, Sweeps, Slats = {}, {}, {}, {}, {}, {}, {}, {}
 
 	for Ent in pairs(Con and Con.ents or {}) do
 		if IsValid(Ent) then
@@ -424,7 +424,8 @@ local function FindPowerplant(Controller, Base)
 			elseif Class == "acf_burner" then Burners[Ent] = true
 			elseif Class == "acf_landing_gear" then Gears[Ent] = true
 			elseif Class == "acf_control_rod" and Ent.IsAirbrake then Airbrakes[Ent] = true
-			elseif Class == "acf_control_rod" and Ent.IsSweep then Sweeps[Ent] = true end
+			elseif Class == "acf_control_rod" and Ent.IsSweep then Sweeps[Ent] = true
+			elseif Class == "acf_control_rod" and Ent.IsSlat then Slats[Ent] = true end
 		end
 	end
 
@@ -432,6 +433,7 @@ local function FindPowerplant(Controller, Base)
 	Controller.FlightBurners, Controller.FlightGears = Burners, Gears
 	Controller.FlightAirbrakes = Airbrakes
 	Controller.FlightSweeps = Sweeps
+	Controller.FlightSlats = Slats
 	Controller:FindRotors(Base)
 end
 
@@ -465,8 +467,18 @@ local function UpdateAirbrakes(SelfTbl)
 	end
 end
 
+-- Slats mind the stall themselves, all they get told is that the flaps are down
+local function UpdateSlats(SelfTbl)
+	local Out = (SelfTbl.FlightFlaps or 0) > 0
+
+	for Rod in pairs(SelfTbl.FlightSlats or {}) do
+		if IsValid(Rod) then Rod.FlapsOut = Out end
+	end
+end
+
 local function UpdateThrottle(SelfTbl)
 	UpdateAirbrakes(SelfTbl)
+	UpdateSlats(SelfTbl)
 
 	local Wired = SelfTbl.FlightWire.Throttle
 	local Throttle = SelfTbl.FlightThrottle

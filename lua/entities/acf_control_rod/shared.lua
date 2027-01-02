@@ -16,6 +16,7 @@ ACF.Entities.AutoRegister(2027010101, function()
 		{ Value = "Steering", Label = "#acf.menu.control_rods.steering" },
 		{ Value = "Airbrake", Label = "#acf.menu.control_rods.airbrake" },
 		{ Value = "Sweep", Label = "#acf.menu.control_rods.sweep" },
+		{ Value = "Slat", Label = "#acf.menu.control_rods.slat" },
 	}})
 
 	-- What the AIO steers with it. None of them leaves it to the AIO to work out

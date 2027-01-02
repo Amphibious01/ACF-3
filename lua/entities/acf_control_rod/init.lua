@@ -12,9 +12,12 @@ local SweepBack   = 0.93 -- of a step's speed it goes back at, or it'd swing to 
 local HoldTime    = 0.5  -- seconds after the last write of a zero angle that the input still holds it
 local PasteWait   = 3    -- seconds a rod that was copied while turned stays there, so everything gets parented where it belongs
 local PushedBack  = 4    -- times its own rate the air turns it back at
+local SlatOpen    = 0.7  -- of the wing's stall angle a slat comes out at
+local SlatClose   = 0.5  -- and goes back in at
+local SlatSlowest = 10   -- m/s, standing still the angle means nothing
 local LeastTurn   = 0.05 -- degrees, smaller steps than this aren't worth moving all its props for
 
-local abs, rad, Clamp = math.abs, math.rad, math.Clamp
+local abs, max, rad, Clamp = math.abs, math.max, math.rad, math.Clamp
 
 -- Each step of the flaps in rad, 0 is up
 local function ReadFlaps(Entity)
@@ -37,6 +40,7 @@ local function UpdateAxes(Entity)
 
 	Entity.IsSweep    = Kind == "Sweep"
 	Entity.IsAirbrake = Kind == "Airbrake"
+	Entity.IsSlat     = Kind == "Slat"
 	Entity.SweepSteps = ACF.ReadRodSteps(Entity:ACF_GetUserVar("SweepSteps"), ACF.RodSweepSteps)
 	Entity.ACF_Axes   = nil
 
@@ -90,6 +94,7 @@ function ENT:ACF_PostUpdateEntityData()
 
 	ACF.Contraption.SetMass(self, Mass)
 
+	self.SlatWas = nil
 	self:SetTargetDeflection(self.Wanted)
 
 	-- What it's for decides how its props get measured
@@ -231,10 +236,42 @@ function ENT:HoldSweepStep(Step)
 	self.HeldStep = Step and Clamp(Step, 1, #self.SweepSteps) or nil
 end
 
+--- How far out a slat is, 0 to 1
+function ENT:GetSlat()
+	return self.Snapped and 0 or Clamp(self.Cur / max(self:ACF_GetUserVar("MaxDown"), 1), 0, 1)
+end
+
+--- Puts a slat out when the wing behind it gets close to its stall, or while the flaps are down. Nobody has to fly it
+function ENT:UpdateSlat(State)
+	self:GetDeflection()
+
+	if self:IsDeflectionHeld() then return end
+
+	-- The wing notes down how close it is as it's worked out, so that's from the last tick
+	local Near = self.NearStall or 0
+	local Fast = State.Phys:GetVelocity():Length() * InchToMeter > SlatSlowest
+
+	self.NearStall = 0
+
+	if Near > SlatOpen and Fast then
+		self.SlatOut = true
+	elseif Near < SlatClose then
+		self.SlatOut = false
+	end
+
+	local Out = self.SlatOut or self.FlapsOut
+
+	if Out ~= self.SlatWas then
+		self.SlatWas = Out
+		self:SetTargetDeflection(Out and self:ACF_GetUserVar("MaxDown") or 0)
+	end
+end
+
 --- Called by the flight core every tick
 function ENT:ACF_FlightTick(State)
 	if self.Snapped then return end
 	if self.IsSweep then return self:UpdateSweep(State) end
+	if self.IsSlat then return self:UpdateSlat(State) end
 
 	local Push, Bend, Twist = self.Push, math.max(abs(self.Bend[1]), abs(self.Bend[2])), abs(self.Twist)
 
@@ -317,7 +354,7 @@ function ENT:ACF_UpdateOverlayState(State)
 
 	State:AddKeyValue("Axes", self.ACF_AxesText or "Automatic")
 	State:AddNumber("Rate", self:ACF_GetUserVar("Rate"), " deg/s")
-	if not self.IsSweep then State:AddNumber("Load", math.Round((self.Stress or 0) * 100), "%") end
+	if not self.IsSweep and not self.IsSlat then State:AddNumber("Load", math.Round((self.Stress or 0) * 100), "%") end
 
 	if self.Plate then State:AddNumber("Airbrake area", math.Round(self.Plate.Area * 10.764, 1), " sq ft") end
 	if not IsValid(self:GetParent()) then State:AddWarning("Parent it to the aircraft, then props to it") end

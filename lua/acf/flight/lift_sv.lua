@@ -13,6 +13,8 @@ local BreakTicks   = 3
 local BreakAtOnce  = 1.5
 local DebrisLife   = 20   -- seconds
 local FlapMaxCL    = 0.55 -- share of a flap's lift that also raises the max lift
+local SlatMaxCL    = 0.5  -- max lift a slat adds, along the whole wing and all the way out
+local SlatCD       = 0.01 -- and what it drags
 local FlapFull     = math.rad(10)
 local FlapFade     = math.rad(40)
 
@@ -223,6 +225,25 @@ local function Deflect(Wing, Flaps, Lifting)
 	return Shift, Boost, CD, Cm
 end
 
+-- What a strip's slats add: the wing holds on to a steeper angle, its lift at the same angle stays what it was. Alpha is for the slats, they
+-- come out by themselves when it gets close to the stall
+local function Droop(Wing, Slats, Lifting, Alpha, Boost, Measuring)
+	local Out, Side = 0, Wing.Nz >= 0 and 1 or -1
+
+	for _, F in ipairs(Slats) do
+		local Ent = F.Ent
+		local L   = IsValid(Ent) and Lifting[F.PI] or 0
+
+		if L > 0 then
+			Out = Out + F.Frac * L * min(Ent:GetSlat(), 1)
+
+			if not Measuring then Ent.NearStall = max(Ent.NearStall or 0, Alpha * Side / (Wing.StallAngle + max(Boost * Side, 0) / Wing.Slope)) end
+		end
+	end
+
+	return SlatMaxCL * Out * Side, SlatCD * Out
+end
+
 local function Detach(Ent, Base)
 	if not IsValid(Ent) or Ent == Base or not IsValid(Ent:GetParent()) then return end
 
@@ -289,7 +310,7 @@ local Stride = 8
 
 local function RefreshHealth(W)
 	local Health, Lifting = W.Health or {}, W.Lifting or {}
-	local Flat, FlapsAt, WashAt = {}, {}, {}
+	local Flat, FlapsAt, WashAt, SlatsAt = {}, {}, {}, {}
 
 	W.Health, W.Lifting = Health, Lifting
 
@@ -318,7 +339,7 @@ local function RefreshHealth(W)
 		S.Area = Area
 		Flat[K + 1], Flat[K + 2], Flat[K + 3], Flat[K + 4] = S.X, S.Y, S.Z, Area
 		Flat[K + 5], Flat[K + 6], Flat[K + 7], Flat[K + 8] = S.Zero or 0, S.Chord, S.S, 0
-		FlapsAt[I], WashAt[I] = S.Flaps or false, S.Wash or false
+		FlapsAt[I], WashAt[I], SlatsAt[I] = S.Flaps or false, S.Wash or false, S.Slats or false
 	end
 
 	for _, J in ipairs(W.Joints) do
@@ -328,7 +349,7 @@ local function RefreshHealth(W)
 		J.Limit = Limit
 	end
 
-	W.Flat, W.FlapsAt, W.WashAt, W.Count = Flat, FlapsAt, WashAt, #W.Strips
+	W.Flat, W.FlapsAt, W.WashAt, W.SlatsAt, W.Count = Flat, FlapsAt, WashAt, SlatsAt, #W.Strips
 end
 
 -- What each control surface on a strip adds to its lift, for whoever's watching: the lift with all of them, less what it'd be without that one
@@ -386,7 +407,7 @@ function Flight.EvaluateLift(State, Wings, Cx, Cy, Cz, Vx, Vy, Vz, Wx, Wy, Wz, R
 		end
 
 		local Lifting = W.Lifting
-		local Flat, FlapsAt, WashAt = W.Flat, W.FlapsAt, W.WashAt
+		local Flat, FlapsAt, WashAt, SlatsAt = W.Flat, W.FlapsAt, W.WashAt, W.SlatsAt
 
 		-- Wings ahead push the air down onto this one
 		local Eps = 0
@@ -435,6 +456,14 @@ function Flight.EvaluateLift(State, Wings, Cx, Cy, Cz, Vx, Vy, Vz, Wx, Wy, Wz, R
 					local V     = sqrt(V2)
 					local Alpha = atan2(-VN, VC) - Eps + Shift + Flat[K + 5]
 					local Mach  = sqrt(Px * Px + Py * Py + Pz * Pz) / SpeedOfSound
+
+					local Slats = SlatsAt[I]
+					if Slats then
+						local Raise, Drag = Droop(W, Slats, Lifting, Alpha, Boost, Measuring)
+
+						Boost, FlapCD = Boost + Raise, FlapCD + Drag
+					end
+
 					local CL, CD, Aft = Coefficients(W, Alpha, Mach, Boost)
 					local Q = HalfRho * V2 * Area * Carry
 
